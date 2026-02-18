@@ -49,7 +49,7 @@ export async function processMedia(
   return handleCobaltResponse(response);
 }
 
-async function handleCobaltResponse(response: CobaltResponseType): Promise<MediaResult> {
+export async function handleCobaltResponse(response: CobaltResponseType): Promise<MediaResult> {
   switch (response.status) {
     case "error":
       throw new CobaltError(response.error.code, response.error.context);

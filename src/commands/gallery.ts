@@ -9,15 +9,15 @@ import type { MessageActionRow, TextButton } from "oceanic.js";
 import { registerCommand } from "../utils/commands.ts";
 import { ComponentHandlerTypes } from "../types.ts";
 import {
-  processMedia,
   processPickerSelection,
   formatFilesForDiscord,
   buildResponseContent,
   handleCommandError,
+  handleCobaltResponse,
 } from "../utils/mediaHandler.ts";
 import { redirectUrl } from "../utils/urlRedirects.ts";
 import { fetchFromCobalt, type CobaltPickerType } from "../services/cobalt.ts";
-import { MAX_GALLERY_ITEMS, MAX_GALLERY_BUTTONS, BUTTONS_PER_ROW } from "../constants.ts";
+import { MAX_GALLERY_ITEMS, MAX_GALLERY_BUTTONS, BUTTONS_PER_ROW, COBALT_TUNNEL_LIFESPAN } from "../constants.ts";
 
 const gallerySessions = new Map<
   string,
@@ -100,7 +100,7 @@ export async function handleGalleryCommand(ctx: Context, url: string) {
     const response = await fetchFromCobalt({ url: redirectedUrl });
 
     if (response.status !== "picker") {
-      const result = await processMedia(redirectedUrl);
+      const result = await handleCobaltResponse(response);
 
       await ctx.editOriginal({
         content: buildResponseContent(result),
@@ -118,7 +118,7 @@ export async function handleGalleryCommand(ctx: Context, url: string) {
     });
     setTimeout(() => {
       if (gallerySessions.has(sessionId)) gallerySessions.delete(sessionId);
-    }, 900_000);
+    }, COBALT_TUNNEL_LIFESPAN);
 
     const rows = createGalleryButtons(sessionId, new Set([0]), response.picker.length);
 
