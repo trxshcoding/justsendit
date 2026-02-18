@@ -1,0 +1,25 @@
+{
+    "compilerOptions": {
+        "module": "nodenext",
+        "moduleResolution": "nodenext",
+        "lib": ["ESNext"],
+        "types": ["node"],
+        "allowImportingTsExtensions": true,
+        "allowSyntheticDefaultImports": true,
+        "strict": true,
+        "alwaysStrict": true,
+        "noImplicitAny": true,
+        "strictNullChecks": true,
+        "strictFunctionTypes": true,
+        "noUncheckedIndexedAccess": true,
+        "noImplicitThis": true,
+        "useUnknownInCatchVariables": true,
+        "allowUnreachableCode": false,
+        "noEmit": true,
+        "resolveJsonModule": true
+    },
+    "ts-node": {
+        "transpileOnly": true,
+    },
+    "include": ["./src/**/*"],
+}

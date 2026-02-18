@@ -1,0 +1,26 @@
+services:
+  cobalt:
+    image: ghcr.io/imputnet/cobalt:11
+    init: true
+    read_only: true
+    restart: unless-stopped
+    container_name: cobalt
+    environment:
+      API_URL: "http://cobalt:9000/"
+    networks:
+      - justsendit-network
+
+  justsendit:
+    build: .
+    restart: unless-stopped
+    container_name: justsendit
+    depends_on:
+      - cobalt
+    env_file: ".env"
+    environment:
+      COBALT_API_ENDPOINT: http://cobalt:9000
+    networks:
+      - justsendit-network
+
+networks:
+  justsendit-network:

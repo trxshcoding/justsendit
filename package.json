@@ -1,0 +1,31 @@
+{
+  "name": "justsendit",
+  "version": "1.0.0",
+  "description": "",
+  "main": "src/index.ts",
+  "scripts": {
+    "lint": "oxlint --type-aware src",
+    "lint:fix": "oxlint --type-aware --fix src",
+    "format": "oxfmt src",
+    "registerCommands": "node --disable-warning=ExperimentalWarning --experimental-transform-types src/registerCommands.ts",
+    "start": "node --disable-warning=ExperimentalWarning --experimental-transform-types src/index.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "packageManager": "pnpm@10.29.3",
+  "dependencies": {
+    "@oceanicjs/builders": "^1.1.11",
+    "dotenv": "^16.6.1",
+    "oceanic.js": "^1.13.0",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.13",
+    "lefthook": "^2.1.1",
+    "oxfmt": "^0.33.0",
+    "oxlint": "^1.48.0",
+    "oxlint-tsgolint": "^0.14.0",
+    "typescript": "^5.9.3"
+  },
+  "type": "module"
+}

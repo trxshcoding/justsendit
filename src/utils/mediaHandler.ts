@@ -1,0 +1,220 @@
+import {
+  type CobaltResponseType,
+  type CobaltPickerType,
+  fetchFromCobalt,
+  fetchTunnelFile,
+} from "../services/cobalt.ts";
+import { externalUploader } from "../services/externalUpload.ts";
+import { DISCORD_MAX_FILE_SIZE, MAX_GALLERY_ITEMS } from "../constants.ts";
+import type { CobaltRequestOptions } from "../services/cobalt.ts";
+
+export interface MediaFile {
+  buffer: Buffer;
+  filename: string;
+  contentType: string;
+  externalUrl?: string;
+}
+
+export interface MediaResult {
+  files: MediaFile[];
+  hasMore: boolean;
+  totalItems: number;
+}
+
+export class MediaTooLargeError extends Error {
+  constructor(
+    public size: number,
+    public filename: string,
+  ) {
+    super(`File "${filename}" (${(size / 1024 / 1024).toFixed(2)}MB) exceeds Discord's 10MB limit`);
+    this.name = "MediaTooLargeError";
+  }
+}
+
+export class CobaltError extends Error {
+  constructor(
+    public code: string,
+    public context?: Record<string, unknown>,
+  ) {
+    super(`Cobalt error: ${code}`);
+    this.name = "CobaltError";
+  }
+}
+
+export async function processMedia(
+  url: string,
+  options: Omit<CobaltRequestOptions, "url"> = {},
+): Promise<MediaResult> {
+  const response = await fetchFromCobalt({ url, ...options });
+  return handleCobaltResponse(response);
+}
+
+async function handleCobaltResponse(response: CobaltResponseType): Promise<MediaResult> {
+  switch (response.status) {
+    case "error":
+      throw new CobaltError(response.error.code, response.error.context);
+
+    case "redirect":
+    case "tunnel": {
+      const file = await downloadAndHandleSize(response.url, response.filename);
+      return { files: [file], hasMore: false, totalItems: 1 };
+    }
+
+    case "picker": {
+      return handlePickerResponse(response);
+    }
+
+    case "local-processing": {
+      const files: MediaFile[] = [];
+      for (const tunnelUrl of response.tunnel) {
+        const file = await downloadAndHandleSize(tunnelUrl, response.output.filename);
+        files.push(file);
+      }
+      return { files, hasMore: false, totalItems: files.length };
+    }
+
+    default:
+      throw new Error(`Unknown cobalt response status: ${(response as { status: string }).status}`);
+  }
+}
+
+async function handlePickerResponse(response: CobaltPickerType): Promise<MediaResult> {
+  const items = response.picker;
+  const totalItems = items.length;
+  const itemsToSend = items.slice(0, MAX_GALLERY_ITEMS);
+  const hasMore = totalItems > MAX_GALLERY_ITEMS;
+
+  const downloadPromises = itemsToSend.map((item) =>
+    downloadAndHandleSize(
+      item.url,
+      generatePickerItemFilename(item.url, item.type),
+    )
+  );
+
+  if (response.audio) {
+    downloadPromises.push(
+      downloadAndHandleSize(
+        response.audio,
+        response.audioFilename ?? "audio.mp3",
+      )
+    );
+  }
+
+  const files = await Promise.all(downloadPromises);
+
+  return { files, hasMore, totalItems };
+}
+
+async function downloadAndHandleSize(url: string, filename: string): Promise<MediaFile> {
+  const { buffer, contentType, contentLength } = await fetchTunnelFile(url);
+  const size = contentLength ?? buffer.length;
+
+  if (process.env.EXTERNAL_UPLOADS_ALWAYS_USE || (size > DISCORD_MAX_FILE_SIZE || buffer.length > DISCORD_MAX_FILE_SIZE)) {
+    if (process.env.EXTERNAL_UPLOADS_TYPE?.toLowerCase() !== "none") {
+      const externalUrl = await externalUploader.upload(buffer, filename, contentType);
+      return { buffer, filename, contentType, externalUrl };
+    }
+    throw new MediaTooLargeError(buffer.length, filename);
+  }
+
+  return { buffer, filename, contentType };
+}
+
+function generatePickerItemFilename(url: string, type: string): string {
+  try {
+    const parsed = new URL(url);
+    const pathname = parsed.pathname;
+    const segments = pathname.split("/").filter(Boolean);
+    const lastSegment = segments[segments.length - 1] ?? "file";
+    const extension =
+      type === "photo" ? ".jpg" : type === "video" ? ".mp4" : type === "gif" ? ".gif" : "";
+    if (lastSegment.includes(".")) return lastSegment;
+    return `${lastSegment}${extension}`;
+  } catch {
+    return `media_${type}`;
+  }
+}
+
+export async function processPickerSelection(
+  pickerResponse: CobaltPickerType,
+  selectedIndices: number[],
+): Promise<MediaFile[]> {
+  const files: MediaFile[] = [];
+  const selectedItems = selectedIndices
+    .map((i) => pickerResponse.picker[i])
+    .filter((item): item is NonNullable<typeof item> => item !== undefined);
+
+  for (const item of selectedItems) {
+    const file = await downloadAndHandleSize(
+      item.url,
+      generatePickerItemFilename(item.url, item.type),
+    );
+    files.push(file);
+  }
+
+  return files;
+}
+
+export interface DiscordFile {
+  name: string;
+  contents: Buffer;
+  contentType: string;
+}
+
+export function formatFilesForDiscord(files: MediaFile[]): DiscordFile[] {
+  return files
+    .filter((f) => !f.externalUrl)
+    .map((f) => ({
+      name: f.filename,
+      contents: f.buffer,
+      contentType: f.contentType,
+    }));
+}
+
+export function buildResponseContent(result: MediaResult): string {
+  const externalUrls = result.files.filter((f) => f.externalUrl).map((f) => f.externalUrl);
+
+  let content = "";
+  if (result.hasMore) {
+    content = `-# has ${result.totalItems} items - only the first ${result.files.length} shown`;
+  }
+  if (externalUrls.length > 0) {
+    content += (content ? "\n" : "") + externalUrls.join("\n");
+  }
+
+  return content;
+}
+
+export function handleCommandError(error: unknown, context: string) {
+  if (error instanceof MediaTooLargeError) {
+    return {
+      content: error.message.toLowerCase(),
+      files: [],
+    };
+  } else if (error instanceof CobaltError) {
+    switch (error.code) {
+      case "error.api.link.invalid":
+        return {
+          content: "unknown link",
+          files: [],
+        };
+      case "error.api.fetch.empty":
+        return {
+          content: "couldn't find anything to save",
+          files: [],
+        };
+      default:
+        return {
+          content: `could not fetch: ${error.code}`,
+          files: [],
+        };
+    }
+
+  } else {
+    console.error(`${context} error:`, error);
+    return {
+      content: "something went wrong!",
+      files: [],
+    };
+  }
+}
