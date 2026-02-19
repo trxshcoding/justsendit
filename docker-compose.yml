@@ -1,5 +1,7 @@
 services:
   cobalt:
+    # the cobalt api is licensed under the AGPLv3
+    # its source code can be found at https://github.com/imputnet/cobalt/tree/main/api
     image: ghcr.io/imputnet/cobalt:11
     init: true
     read_only: true
