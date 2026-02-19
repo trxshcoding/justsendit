@@ -145,7 +145,7 @@ registerCommand({
       required: true,
     },
   ],
-  execute: async (ctx, url) => {
+  execute: async (ctx, { url }) => {
     try {
       new URL(url)
     } catch {

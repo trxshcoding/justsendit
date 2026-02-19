@@ -26,7 +26,7 @@ registerCommand({
       required: false,
     },
   ],
-  execute: async (ctx, url, audioOnly) => {
+  execute: async (ctx, { url, audio_only }) => {
     try {
       new URL(url)
     } catch {
@@ -39,7 +39,7 @@ registerCommand({
 
     await ctx.defer();
     try {
-      const result = await processMedia(redirectedUrl, { audioOnly });
+      const result = await processMedia(redirectedUrl, { audioOnly: audio_only });
 
       await ctx.editOriginal({
         content: buildResponseContent(result),
