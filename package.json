@@ -17,6 +17,7 @@
     "@oceanicjs/builders": "^1.1.11",
     "dotenv": "^16.6.1",
     "oceanic.js": "^1.13.0",
+    "sharp": "^0.34.5",
     "zod": "^4.3.6"
   },
   "devDependencies": {
@@ -27,5 +28,12 @@
     "oxlint-tsgolint": "^0.14.0",
     "typescript": "^5.9.3"
   },
-  "type": "module"
+  "type": "module",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@seydx/node-av-linux-x64",
+      "node-av",
+      "sharp"
+    ]
+  }
 }

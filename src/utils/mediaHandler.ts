@@ -7,6 +7,7 @@ import {
 import { externalUploader } from "../services/externalUpload.ts";
 import { DISCORD_MAX_FILE_SIZE, MAX_GALLERY_ITEMS } from "../constants.ts";
 import type { CobaltRequestOptions } from "../services/cobalt.ts";
+import { needsConversion, convertMedia, replaceExtension } from "./mediaConverter.ts";
 
 export interface MediaFile {
   buffer: Buffer;
@@ -106,9 +107,19 @@ async function handlePickerResponse(response: CobaltPickerType): Promise<MediaRe
 }
 
 async function downloadAndHandleSize(url: string, filename: string): Promise<MediaFile> {
-  const { buffer, contentType, contentLength } = await fetchTunnelFile(url);
-  const size = contentLength ?? buffer.length;
+  let { buffer, contentType, contentLength } = await fetchTunnelFile(url);
+  filename = replaceExtension(filename, contentType);
 
+  if (needsConversion(contentType)) {
+    try {
+      const converted = await convertMedia(buffer, filename, contentType);
+      ({ buffer, contentType, contentLength, filename } = converted);
+    } catch (error) {
+      console.error(`Failed to convert ${filename}:`, error);
+    }
+  }
+
+  const size = contentLength ?? buffer.length;
   if (process.env.EXTERNAL_UPLOADS_ALWAYS_USE || (size > DISCORD_MAX_FILE_SIZE || buffer.length > DISCORD_MAX_FILE_SIZE)) {
     if (process.env.EXTERNAL_UPLOADS_TYPE?.toLowerCase() !== "none") {
       const externalUrl = await externalUploader.upload(buffer, filename, contentType);
