@@ -37,7 +37,7 @@ registerCommand({
       const result = await processMedia(url);
 
       await ctx.editOriginal({
-        content: buildResponseContent(result),
+        ...buildResponseContent(result),
         files: formatFilesForDiscord(result.files),
       });
     } catch (error) {

@@ -61,28 +61,28 @@ export interface OptionTypeMapping {
 
 export type OptionsToArgs<T extends readonly ApplicationCommandOptionsWithValue[]> = {
   [K in keyof T]: T[K] extends ApplicationCommandOptionsWithValue
-  ? T[K]["type"] extends keyof OptionTypeMapping
-  ? T[K]["required"] extends false
-  ? OptionTypeMapping[T[K]["type"]] | undefined
-  : OptionTypeMapping[T[K]["type"]]
-  : never
-  : never
+    ? T[K]["type"] extends keyof OptionTypeMapping
+      ? T[K]["required"] extends false
+        ? OptionTypeMapping[T[K]["type"]] | undefined
+        : OptionTypeMapping[T[K]["type"]]
+      : never
+    : never;
 };
 
 export type OptionsToObject<T extends readonly ApplicationCommandOptionsWithValue[]> =
   T extends readonly [infer First, ...infer Rest]
-  ? First extends ApplicationCommandOptionsWithValue
-  ? Rest extends readonly ApplicationCommandOptionsWithValue[]
-  ? {
-    [K in First["name"]]: First["type"] extends keyof OptionTypeMapping
-    ? First["required"] extends false
-    ? OptionTypeMapping[First["type"]] | undefined
-    : OptionTypeMapping[First["type"]]
-    : never
-  } & OptionsToObject<Rest>
-  : never
-  : never
-  : Record<string, never>;
+    ? First extends ApplicationCommandOptionsWithValue
+      ? Rest extends readonly ApplicationCommandOptionsWithValue[]
+        ? {
+            [K in First["name"]]: First["type"] extends keyof OptionTypeMapping
+              ? First["required"] extends false
+                ? OptionTypeMapping[First["type"]] | undefined
+                : OptionTypeMapping[First["type"]]
+              : never;
+          } & OptionsToObject<Rest>
+        : never
+      : never
+    : Record<string, never>;
 
 export interface ChatInputCommand<
   C extends typeof ApplicationCommandTypes.CHAT_INPUT,
@@ -95,12 +95,12 @@ export interface ChatInputCommand<
   options?: O;
   execute: (
     ctx: CommandInteraction<AnyInteractionChannel | Uncached, C>,
-    args: OptionsToObject<O>
+    args: OptionsToObject<O>,
   ) => Promise<any>;
   componentHandlers?: ComponentHandler[];
   autocomplete?: (
     ctx: AutocompleteInteraction<AnyInteractionChannel | Uncached>,
-    args: Partial<OptionsToObject<O>>
+    args: Partial<OptionsToObject<O>>,
   ) => Promise<any>;
 }
 
@@ -120,8 +120,8 @@ export type Command<
 > = C extends typeof ApplicationCommandTypes.CHAT_INPUT
   ? ChatInputCommand<C, O>
   : C extends typeof ApplicationCommandTypes.USER | typeof ApplicationCommandTypes.MESSAGE
-  ? ContextMenuCommand<C>
-  : never;
+    ? ContextMenuCommand<C>
+    : never;
 
 export type ExecuteFn = (...args: any[]) => Promise<any>;
 export type CommandList = (CreateApplicationCommandOptions & {

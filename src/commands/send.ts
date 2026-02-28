@@ -28,12 +28,12 @@ registerCommand({
   ],
   execute: async (ctx, { url, audio_only }) => {
     try {
-      new URL(url)
+      new URL(url);
     } catch {
       return ctx.reply({
         content: "doesn't look like a link to me",
-        flags: MessageFlags.EPHEMERAL
-      })
+        flags: MessageFlags.EPHEMERAL,
+      });
     }
     const redirectedUrl = redirectUrl(url);
 
@@ -42,7 +42,7 @@ registerCommand({
       const result = await processMedia(redirectedUrl, { audioOnly: audio_only });
 
       await ctx.editOriginal({
-        content: buildResponseContent(result),
+        ...buildResponseContent(result),
         files: formatFilesForDiscord(result.files),
       });
     } catch (error) {

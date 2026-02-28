@@ -8,12 +8,21 @@ import { externalUploader } from "../services/externalUpload.ts";
 import { DISCORD_MAX_FILE_SIZE, MAX_GALLERY_ITEMS } from "../constants.ts";
 import type { CobaltRequestOptions } from "../services/cobalt.ts";
 import { needsConversion, convertMedia, replaceExtension } from "./mediaConverter.ts";
+import {
+  ComponentTypes,
+  type CreateMessageOptions,
+  MessageFlags,
+  type MediaGalleryItem,
+} from "oceanic.js";
+import { inspect } from "util";
+import { toHumanReadableTime } from "./parsing.ts";
 
 export interface MediaFile {
   buffer: Buffer;
   filename: string;
   contentType: string;
   externalUrl?: string;
+  expiresIn?: number | null;
 }
 
 export interface MediaResult {
@@ -86,18 +95,12 @@ async function handlePickerResponse(response: CobaltPickerType): Promise<MediaRe
   const hasMore = totalItems > MAX_GALLERY_ITEMS;
 
   const downloadPromises = itemsToSend.map((item) =>
-    downloadAndHandleSize(
-      item.url,
-      generatePickerItemFilename(item.url, item.type),
-    )
+    downloadAndHandleSize(item.url, generatePickerItemFilename(item.url, item.type)),
   );
 
   if (response.audio) {
     downloadPromises.push(
-      downloadAndHandleSize(
-        response.audio,
-        response.audioFilename ?? "audio.mp3",
-      )
+      downloadAndHandleSize(response.audio, response.audioFilename ?? "audio.mp3"),
     );
   }
 
@@ -120,10 +123,14 @@ async function downloadAndHandleSize(url: string, filename: string): Promise<Med
   }
 
   const size = contentLength ?? buffer.length;
-  if (process.env.EXTERNAL_UPLOADS_ALWAYS_USE || (size > DISCORD_MAX_FILE_SIZE || buffer.length > DISCORD_MAX_FILE_SIZE)) {
+  if (
+    process.env.EXTERNAL_UPLOADS_ALWAYS_USE ||
+    size > DISCORD_MAX_FILE_SIZE ||
+    buffer.length > DISCORD_MAX_FILE_SIZE
+  ) {
     if (process.env.EXTERNAL_UPLOADS_TYPE?.toLowerCase() !== "none") {
-      const externalUrl = await externalUploader.upload(buffer, filename, contentType);
-      return { buffer, filename, contentType, externalUrl };
+      const { url, expiresIn } = await externalUploader.upload(buffer, filename, contentType);
+      return { buffer, filename, contentType, externalUrl: url, expiresIn };
     }
     throw new MediaTooLargeError(buffer.length, filename);
   }
@@ -182,18 +189,44 @@ export function formatFilesForDiscord(files: MediaFile[]): DiscordFile[] {
     }));
 }
 
-export function buildResponseContent(result: MediaResult): string {
-  const externalUrls = result.files.filter((f) => f.externalUrl).map((f) => f.externalUrl);
-
+export function buildResponseContent(result: MediaResult): CreateMessageOptions {
   let content = "";
   if (result.hasMore) {
-    content = `-# has ${result.totalItems} items - only the first ${result.files.length} shown`;
-  }
-  if (externalUrls.length > 0) {
-    content += (content ? "\n" : "") + externalUrls.join("\n");
+    content += `
+-# has ${result.totalItems} items - only the first ${result.files.length} shown`;
   }
 
-  return content;
+  const expiries = result.files.map((f) => f.expiresIn).filter((e): e is number => !!e || e === 0);
+  if (expiries.length > 0) {
+    // realistically they should all be identical
+    const shortestExpiry = Math.min(...expiries);
+    content += `
+-# some files are above discord's 10mb limit and will expire in ${toHumanReadableTime(shortestExpiry)}`;
+  }
+
+  const response: CreateMessageOptions = {
+    components: [],
+  };
+  if (content.length)
+    response.components!.push({
+      type: ComponentTypes.TEXT_DISPLAY,
+      content,
+    });
+
+  if (result.files.length > 0) {
+    const galleryItems = result.files.map((f) => ({
+      media: { url: f.externalUrl ?? `attachment://${f.filename}`, content_type: f.contentType },
+      description: f.filename,
+    })) satisfies MediaGalleryItem[];
+
+    response.components!.push({
+      type: ComponentTypes.MEDIA_GALLERY,
+      items: galleryItems,
+    });
+    response.flags = MessageFlags.IS_COMPONENTS_V2;
+  }
+
+  return response;
 }
 
 export function handleCommandError(error: unknown, context: string) {
@@ -220,9 +253,8 @@ export function handleCommandError(error: unknown, context: string) {
           files: [],
         };
     }
-
   } else {
-    console.error(`${context} error:`, error);
+    console.error(`${context} error:`, inspect(error, { depth: 6, colors: true }));
     return {
       content: "something went wrong!",
       files: [],

@@ -1,11 +1,6 @@
 import sharp from "sharp";
 
-const DISCORD_SUPPORTED_IMAGES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-  "image/webp",
-]);
+const DISCORD_SUPPORTED_IMAGES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 // const DISCORD_SUPPORTED_VIDEOS = new Set([
 //   "video/mp4",
 //   "video/webm",
@@ -37,9 +32,9 @@ function stripExtension(filename: string) {
   return filename;
 }
 export const replaceExtension = (filename: string, contentType: string) => {
-  const ext = getExtension(contentType)
-  if (ext) return `${stripExtension(filename)}${ext}`
-  return filename
+  const ext = getExtension(contentType);
+  if (ext) return `${stripExtension(filename)}${ext}`;
+  return filename;
 };
 
 export function needsConversion(contentType: string) {
@@ -84,7 +79,11 @@ export async function convertMedia(
   let converted: { buffer: Buffer; contentType: string };
 
   if (normalizedContentType.startsWith("image/")) {
-    converted = await withTimeout(convertImage(buffer), CONVERSION_TIMEOUT_MS, "Image conversion timed out");
+    converted = await withTimeout(
+      convertImage(buffer),
+      CONVERSION_TIMEOUT_MS,
+      "Image conversion timed out",
+    );
   } else {
     throw new Error(`Unsupported content type for conversion: ${contentType}`);
   }
@@ -93,6 +92,6 @@ export async function convertMedia(
     buffer: converted.buffer,
     filename: replaceExtension(filename, converted.contentType),
     contentType: converted.contentType,
-    contentLength: converted.buffer.length
+    contentLength: converted.buffer.length,
   };
 }

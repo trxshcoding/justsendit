@@ -5,7 +5,7 @@ import {
   ButtonStyles,
   MessageFlags,
 } from "oceanic.js";
-import type { MessageActionRow, TextButton } from "oceanic.js";
+import type { MediaGalleryItem, MessageActionRow, MessageComponent, TextButton } from "oceanic.js";
 import { registerCommand } from "../utils/commands.ts";
 import { ComponentHandlerTypes } from "../types.ts";
 import {
@@ -17,7 +17,12 @@ import {
 } from "../utils/mediaHandler.ts";
 import { redirectUrl } from "../utils/urlRedirects.ts";
 import { fetchFromCobalt, type CobaltPickerType } from "../services/cobalt.ts";
-import { MAX_GALLERY_ITEMS, MAX_GALLERY_BUTTONS, BUTTONS_PER_ROW, COBALT_TUNNEL_LIFESPAN } from "../constants.ts";
+import {
+  MAX_GALLERY_ITEMS,
+  MAX_GALLERY_BUTTONS,
+  BUTTONS_PER_ROW,
+  COBALT_TUNNEL_LIFESPAN,
+} from "../constants.ts";
 
 const gallerySessions = new Map<
   string,
@@ -31,11 +36,11 @@ const gallerySessions = new Map<
 
 type Context = Parameters<NonNullable<Parameters<typeof registerCommand>[0]["execute"]>>[0];
 
-function createGalleryButtons(
+function createGalleryComponents(
   sessionId: string,
   selected: Set<number>,
   total: number,
-): MessageActionRow[] {
+): MessageComponent[] {
   const rows: MessageActionRow[] = [];
   const buttonCount = Math.min(total, MAX_GALLERY_BUTTONS);
 
@@ -88,7 +93,13 @@ function createGalleryButtons(
     ],
   });
 
-  return rows;
+  return [
+    {
+      type: ComponentTypes.TEXT_DISPLAY,
+      content: `select which attachments to send${total > MAX_GALLERY_ITEMS ? `\n-# (max ${MAX_GALLERY_ITEMS})` : ""}`,
+    },
+    ...rows,
+  ];
 }
 
 export async function handleGalleryCommand(ctx: Context, url: string) {
@@ -103,7 +114,7 @@ export async function handleGalleryCommand(ctx: Context, url: string) {
       const result = await handleCobaltResponse(response);
 
       await ctx.editOriginal({
-        content: buildResponseContent(result),
+        ...buildResponseContent(result),
         files: formatFilesForDiscord(result.files),
       });
       return;
@@ -114,18 +125,18 @@ export async function handleGalleryCommand(ctx: Context, url: string) {
       pickerResponse: response,
       selected: new Set([0]),
       message: redirectedUrl,
-      userId: ctx.user.id
+      userId: ctx.user.id,
     });
     setTimeout(() => {
       if (gallerySessions.has(sessionId)) gallerySessions.delete(sessionId);
     }, COBALT_TUNNEL_LIFESPAN);
 
-    const rows = createGalleryButtons(sessionId, new Set([0]), response.picker.length);
+    const components = createGalleryComponents(sessionId, new Set([0]), response.picker.length);
 
     await ctx.editOriginal({
-      content: `select which attachments to send${response.picker.length > MAX_GALLERY_ITEMS ? `\n-# (max ${MAX_GALLERY_ITEMS})` : ""}`,
-      components: rows,
+      components,
       files: [],
+      flags: MessageFlags.IS_COMPONENTS_V2,
     });
   } catch (error) {
     const response = handleCommandError(error, "Gallery command");
@@ -147,12 +158,12 @@ registerCommand({
   ],
   execute: async (ctx, { url }) => {
     try {
-      new URL(url)
+      new URL(url);
     } catch {
       return ctx.reply({
         content: "doesn't look like a link to me",
-        flags: MessageFlags.EPHEMERAL
-      })
+        flags: MessageFlags.EPHEMERAL,
+      });
     }
     await handleGalleryCommand(ctx, url as string);
   },
@@ -169,10 +180,7 @@ registerCommand({
         const session = gallerySessions.get(sessionId!);
 
         if (!session) {
-          await ctx.editParent({
-            content: "gallery session expired :/",
-            components: []
-          });
+          await ctx.deleteOriginal();
           return;
         }
         if (session.userId !== ctx.user.id) return ctx.deferUpdate();
@@ -183,14 +191,14 @@ registerCommand({
           session.selected.add(index);
         }
 
-        const rows = createGalleryButtons(
+        const components = createGalleryComponents(
           sessionId!,
           session.selected,
           session.pickerResponse.picker.length,
         );
 
         await ctx.editParent({
-          components: rows,
+          components,
         });
       },
     },
@@ -205,10 +213,7 @@ registerCommand({
         const session = gallerySessions.get(sessionId!);
 
         if (!session) {
-          await ctx.editParent({
-            content: "gallery session expired :/",
-            components: []
-          });
+          await ctx.deleteOriginal();
           return;
         }
         if (session.userId !== ctx.user.id) return ctx.deferUpdate();
@@ -223,26 +228,41 @@ registerCommand({
         }
 
         await ctx.editParent({
-          content: "preparing your gallery",
-          components: (ctx.message.components as MessageActionRow[]).map(r => ({
-            ...r,
-            components: r.components.map(c => ({ ...c, disabled: true }))
-          }))
+          components: [
+            { type: ComponentTypes.TEXT_DISPLAY, content: "preparing your gallery" },
+            ...ctx.message.components
+              .filter((c) => c.type === ComponentTypes.ACTION_ROW)
+              .map((r) => ({
+                ...r,
+                components: r.components.map((c) => ({ ...c, disabled: true })),
+              })),
+          ],
         });
 
         try {
           const files = await processPickerSelection(session.pickerResponse, selectedIndices);
+          const galleryItems: MediaGalleryItem[] = files.map((f) => ({
+            media: { url: f.externalUrl ?? `attachment://${f.filename}` },
+            description: f.filename,
+          }));
 
           gallerySessions.delete(sessionId!);
 
           await ctx.editOriginal({
-            content: "",
             files: formatFilesForDiscord(files),
-            components: []
+            components: [
+              {
+                type: ComponentTypes.MEDIA_GALLERY,
+                items: galleryItems,
+              },
+            ],
+            flags: MessageFlags.IS_COMPONENTS_V2,
           });
         } catch (error) {
           const response = handleCommandError(error, "Gallery send");
-          await ctx.editOriginal({ content: response.content });
+          await ctx.editOriginal({
+            components: [{ type: ComponentTypes.TEXT_DISPLAY, content: response.content }],
+          });
         }
       },
     },
@@ -257,10 +277,7 @@ registerCommand({
         const session = gallerySessions.get(sessionId!);
 
         if (!session) {
-          await ctx.editParent({
-            content: "gallery session expired :/",
-            components: []
-          });
+          await ctx.deleteOriginal();
           return;
         }
         if (session.userId !== ctx.user.id) return ctx.deferUpdate();
@@ -271,7 +288,7 @@ registerCommand({
 
         session.selected = new Set(allIndices);
 
-        const rows = createGalleryButtons(
+        const rows = createGalleryComponents(
           sessionId!,
           session.selected,
           session.pickerResponse.picker.length,
@@ -293,10 +310,7 @@ registerCommand({
         const session = gallerySessions.get(sessionId!);
 
         if (!session) {
-          await ctx.editParent({
-            content: "gallery session expired :/",
-            components: []
-          });
+          await ctx.deleteOriginal();
           return;
         }
         if (session.userId !== ctx.user.id) return ctx.deferUpdate();
@@ -312,7 +326,7 @@ registerCommand({
 
         session.selected = newSelected;
 
-        const rows = createGalleryButtons(sessionId!, session.selected, total);
+        const rows = createGalleryComponents(sessionId!, session.selected, total);
 
         await ctx.editParent({
           components: rows,

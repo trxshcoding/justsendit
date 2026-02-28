@@ -30,8 +30,20 @@ const redirectMap = new Map<string, string>([
 ]);
 
 const redirectPatterns: [RegExp, (url: URL) => string][] = [
-  [/^nitter\./, (url) => { url.host = "twitter.com"; return url.toString() }],
-  [/^redlib\./, (url) => { url.host = "reddit.com"; return url.toString() }]
+  [
+    /^nitter\./,
+    (url) => {
+      url.host = "twitter.com";
+      return url.toString();
+    },
+  ],
+  [
+    /^redlib\./,
+    (url) => {
+      url.host = "reddit.com";
+      return url.toString();
+    },
+  ],
 ];
 
 export function redirectUrl(url: string): string {
